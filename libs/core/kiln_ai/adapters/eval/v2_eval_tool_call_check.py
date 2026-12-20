@@ -3,7 +3,10 @@ import re
 from typing import Any
 
 from kiln_ai.adapters.eval.base_eval import BaseV2EvalBridge
-from kiln_ai.adapters.eval.eval_utils.v2_eval_helpers import build_binary_scores
+from kiln_ai.adapters.eval.eval_utils.v2_eval_helpers import (
+    build_binary_scores,
+    stringify_for_match,
+)
 from kiln_ai.datamodel.eval import (
     ArgMatch,
     EvalTaskInput,
@@ -153,14 +156,19 @@ class ToolCallCheckEval(BaseV2EvalBridge):
 
 
 def _arg_value_matches(actual: Any, arg_match: ArgMatch) -> bool:
-    """Check if an actual argument value matches an ArgMatch spec."""
+    """Check if an actual argument value matches an ArgMatch spec.
+
+    contains and regex compare stringify_for_match text, as the other V2 checks do.
+    """
     if arg_match.match_mode == "exact":
         return actual == arg_match.value  # type: ignore[no-any-return]
-    elif arg_match.match_mode == "contains":
-        return str(arg_match.value) in str(actual)
+    expected_text = stringify_for_match(arg_match.value)
+    actual_text = stringify_for_match(actual)
+    if arg_match.match_mode == "contains":
+        return expected_text in actual_text
     elif arg_match.match_mode == "regex":
         try:
-            return re.search(str(arg_match.value), str(actual)) is not None
+            return re.search(expected_text, actual_text) is not None
         except re.error:
             return False
     return False

@@ -298,6 +298,61 @@ class TestToolCallCheckUnexpectedTools:
 
 
 class TestToolCallCheckArgMatch:
+    @pytest.mark.parametrize(
+        "args,arg_name,expected,match_mode",
+        [
+            ({"include_archived": True}, "include_archived", "true", "contains"),
+            ({"include_archived": True}, "include_archived", "^true$", "regex"),
+            (
+                {"filters": {"status": "open"}},
+                "filters",
+                '"status": "open"',
+                "contains",
+            ),
+            ({"tags": ["a", "b"]}, "tags", r'^\["a", "b"\]$', "regex"),
+            ({"limit": None}, "limit", "null", "contains"),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_non_string_arg_matches_its_json_text(
+        self, args, arg_name, expected, match_mode
+    ):
+        cfg = _make_config(
+            ToolCallCheckProperties(
+                expected_tools=[
+                    ToolCallSpec(
+                        tool_name="search",
+                        expected_args={
+                            arg_name: ArgMatch(value=expected, match_mode=match_mode)
+                        },
+                    )
+                ],
+            )
+        )
+        trace = _trace_with_tool_calls(("search", args))
+        result = await ToolCallCheckEval(cfg).evaluate(_inp(trace=trace))
+        assert result.scores == {"score_a": 1.0}
+
+    @pytest.mark.asyncio
+    async def test_python_repr_of_non_string_arg_does_not_match(self):
+        cfg = _make_config(
+            ToolCallCheckProperties(
+                expected_tools=[
+                    ToolCallSpec(
+                        tool_name="search",
+                        expected_args={
+                            "filters": ArgMatch(
+                                value="'status': 'open'", match_mode="contains"
+                            )
+                        },
+                    )
+                ],
+            )
+        )
+        trace = _trace_with_tool_calls(("search", {"filters": {"status": "open"}}))
+        result = await ToolCallCheckEval(cfg).evaluate(_inp(trace=trace))
+        assert result.scores == {"score_a": 0.0}
+
     @pytest.mark.asyncio
     async def test_exact(self):
         cfg = _make_config(
